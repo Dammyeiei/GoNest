@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 
   # Carpooling App UI Design
 
@@ -9,3 +10,6 @@
 
   Run `npm run dev` to start the development server.
   
+=======
+# GoNest
+>>>>>>> 18d7012648a8f62012df8c3a431a3cef8f9b9095
