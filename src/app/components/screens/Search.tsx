@@ -41,10 +41,12 @@ export function Search() {
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedProvince, setSelectedProvince] = useState("");
   const [provinceInputFocused, setProvinceInputFocused] = useState(false);
+  const [selectedGender, setSelectedGender] = useState<"" | "ชาย" | "หญิง" | "LGBTQ+">("");
   const [preferences, setPreferences] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<string[]>([]); // Changed to array for multiple selection
   const [hasSearched, setHasSearched] = useState(false);
   const [trips, setTrips] = useState<any[]>([]);
+  const [allTrips, setAllTrips] = useState<any[]>([]); // add this
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,6 +71,7 @@ export function Search() {
       const response = await api.getTrips();
       if (response.success) {
         setTrips(response.trips);
+        setAllTrips(response.trips); // keep original list
         console.log("Loaded trips:", response.trips.length);
       }
     } catch (err: any) {
@@ -121,7 +124,7 @@ export function Search() {
     }
     
     // Gender preference match (10%)
-    if (preferences.includes("gender") && preferences.includes(trip.gender)) {
+    if (selectedGender && trip.driverGender && trip.driverGender === selectedGender) {
       matchScore += 10;
     }
     
@@ -133,13 +136,75 @@ export function Search() {
     return matchScore;
   };
 
-  const filteredTrips = trips.filter((trip) => {
-    if (selectedDate && trip.date !== selectedDate) return false;
-    return true;
-  }).map(trip => ({
-    ...trip,
-    matchPercentage: calculateMatchPercentage(trip)
-  })).sort((a, b) => b.matchPercentage - a.matchPercentage); // Sort by match percentage
+  const getCarModelDisplay = (trip: any) => {
+    // Hardcode driver_nattida to always show as a motorcycle (for demo data)
+    if (trip.driverId === "driver_nattida") return "Yamaha NMAX";
+    return trip.carModel || "ไม่ระบุ";
+  };
+
+  const isMotorcycle = (trip: any) => {
+    if (trip.driverId === "driver_nattida") return true;
+    const model = getCarModelDisplay(trip).toLowerCase();
+    return (
+      model.includes("มอเตอร์ไซค์") ||
+      model.includes("motorcycle") ||
+      model.includes("bike")
+    );
+  };
+
+  const filteredTrips = trips
+    .filter((trip) => {
+      // ถ้ากรอกต้นทาง ให้ต้อง match
+      if (origin.trim()) {
+        if (!trip.from?.toLowerCase().includes(origin.trim().toLowerCase())) {
+          return false;
+        }
+      }
+
+      // ถ้ากรอกปลายทาง ให้ต้อง match
+      if (destination.trim()) {
+        if (!trip.to?.toLowerCase().includes(destination.trim().toLowerCase())) {
+          return false;
+        }
+      }
+
+      // วันที่ต้องตรง (ถ้ามี)
+      if (selectedDate && trip.date !== selectedDate) return false;
+
+      // จังหวัด (ถ้ามี)
+      if (selectedProvince.trim()) {
+        if (!trip.province) return false;
+        if (
+          !trip.province
+            .toLowerCase()
+            .includes(selectedProvince.trim().toLowerCase())
+        ) {
+          return false;
+        }
+      }
+
+      // เพศผู้ขับ (ถ้ามี)
+      if (selectedGender) {
+        if (!trip.driverGender) return false;
+        if (trip.driverGender !== selectedGender) return false;
+      }
+
+      // preferences (ถ้ามี) ต้อง match ทุกตัว
+      if (
+        preferences.length > 0 &&
+        (!trip.preferences ||
+          !preferences.every((p) => trip.preferences.includes(p)))
+      ) {
+        return false;
+      }
+
+      return true;
+    })
+    .map((trip) => ({
+      ...trip,
+      matchPercentage: Math.min(100, calculateMatchPercentage(trip)),
+    }))
+    .sort((a, b) => b.matchPercentage - a.matchPercentage); // เรียงจาก match มากไปน้อย
 
   return (
     <div className="min-h-screen bg-gray-50 pb-6">
@@ -297,6 +362,41 @@ export function Search() {
               />
             </div>
 
+            {/* Gender Filter - เพศผู้ขับ */}
+            <div>
+              <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-3">
+                <UserCircle size={16} />
+                เพศผู้ขับ
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: "", label: "ทั้งหมด" },
+                  { id: "ชาย", label: "ชาย" },
+                  { id: "หญิง", label: "หญิง" },
+                  { id: "LGBTQ+", label: "LGBTQ+" },
+                ].map((option) => {
+                  const isSelected = selectedGender === option.id;
+                  return (
+                    <button
+                      key={option.id || "all"}
+                      onClick={() =>
+                        setSelectedGender(
+                          option.id as "" | "ชาย" | "หญิง" | "LGBTQ+"
+                        )
+                      }
+                      className={`px-3 py-3 rounded-xl font-medium text-sm transition-all text-center ${
+                        isSelected
+                          ? "bg-[#2F80ED] text-white shadow-md"
+                          : "bg-gray-50 text-gray-700 border border-gray-200 hover:border-[#2F80ED]"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Sort By - เรียงตาม */}
             <div>
               <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-3">
@@ -304,12 +404,12 @@ export function Search() {
                 เรียงตาม
               </label>
               <div className="grid grid-cols-2 gap-2">
-                {[
+                {([
                   { id: "earliest_departure", label: "เวลาออกเดินทางเร็วที่สุด" },
                   { id: "lowest_price", label: "ราคาต่ำที่สุด" },
                   { id: "closest_departure", label: "เวลาออกเดินทางใกล้ที่สุด" },
                   { id: "closest_arrival", label: "เวลาถึงที่หมายใกล้ที่สุด" },
-                ].map((option) => {
+                ]).map((option) => {
                   const isSelected = sortBy.includes(option.id);
                   return (
                   <button
@@ -329,11 +429,6 @@ export function Search() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex-1">{option.label}</span>
-                      {isSelected && (
-                        <div className="w-4 h-4 bg-white rounded-full flex items-center justify-center flex-shrink-0">
-                          <div className="w-2 h-2 bg-[#2F80ED] rounded-full"></div>
-                        </div>
-                      )}
                     </div>
                   </button>
                   );
@@ -347,11 +442,11 @@ export function Search() {
                 ความชอบในการเดินทาง
               </label>
               <div className="space-y-2">
-                {[
-                  { id: "conversation", label: "ชื่นชอบการสนทนา", icon: MessageCircle },
+                {([
+                  { id: "conversation", label: "ชื่นชอบความสงบ", icon: MessageCircle },
                   { id: "music", label: "เพลิดเพลินกับเสียงเพลง", icon: Music },
                   { id: "nosmoking", label: "ปลอดบุหรี่", icon: Cigarette },
-                ].map((pref) => {
+                ]).map((pref) => {
                   const Icon = pref.icon;
                   const isSelected = preferences.includes(pref.id);
                   return (
@@ -372,11 +467,7 @@ export function Search() {
                     >
                       <Icon size={18} className={isSelected ? "text-white" : "text-gray-500"} />
                       <span className="text-sm font-medium flex-1">{pref.label}</span>
-                      {isSelected && (
-                        <div className="w-5 h-5 bg-white rounded-full flex items-center justify-center">
-                          <div className="w-2.5 h-2.5 bg-[#2F80ED] rounded-full"></div>
-                        </div>
-                      )}
+
                     </button>
                   );
                 })}
@@ -386,10 +477,16 @@ export function Search() {
             {/* Clear Filters */}
             <button
               onClick={() => {
+                setOrigin("");
+                setDestination("");
                 setSelectedDate("");
+                setSelectedGender("");
                 setSortBy([]); // Changed to empty array
-                setSelectedProvince("all");
+                setSelectedProvince("");
                 setPreferences([]);
+                setHasSearched(false);
+                setTrips(allTrips); // reset list
+                setError(null);
               }}
               className="w-full py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-colors"
             >
@@ -452,7 +549,7 @@ export function Search() {
               {!hasSearched && (!origin && !destination) && (
                 <div className="mb-6">
                   <div className="flex items-center gap-2 mb-4">
-                    <Zap size={22} className="text-purple-600" />
+                    <Zap size={22} className="text-[#C0C0C0]" />
                     <h2 className="text-xl font-bold text-gray-800">Smart Match</h2>
                   </div>
                   
@@ -464,7 +561,7 @@ export function Search() {
                     {filteredTrips.slice(0, 5).map((trip: any) => (
                       <div
                         key={trip.id}
-                        onClick={() => navigate(`/trip/${trip.id}`)}
+                        onClick={() => navigate(`/trip/${trip.id}`, { state: { matchPercentage: trip.matchPercentage } })}
                         className="bg-white rounded-3xl p-5 shadow-lg cursor-pointer transition-all transform hover:scale-[1.02] border-2 border-gray-200"
                       >
                         {/* Driver Info */}
@@ -480,19 +577,17 @@ export function Search() {
                                 <span className="text-sm font-bold text-gray-700">4.8</span>
                                 <span className="text-xs text-gray-400 ml-1 flex items-center gap-1">
                                   •
-                                  {(trip.carModel?.toLowerCase().includes('มอเตอร์ไซค์') || 
-                                    trip.carModel?.toLowerCase().includes('motorcycle') ||
-                                    trip.carModel?.toLowerCase().includes('bike')) ? (
+                                  {isMotorcycle(trip) ? (
                                     <Bike size={14} className="text-gray-500" />
                                   ) : (
                                     <Car size={14} className="text-gray-500" />
                                   )}
-                                  {trip.carModel}
+                                  {getCarModelDisplay(trip)}
                                 </span>
                               </div>
                               {trip.driverGender && (
                                 <div className="mt-1.5">
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
                                     {trip.driverGender === "ชาย" && "👨 ชาย"}
                                     {trip.driverGender === "หญิง" && "👩 หญิง"}
                                     {trip.driverGender === "LGBTQ+" && "🌈 LGBTQ+"}
@@ -562,7 +657,7 @@ export function Search() {
                     <>
                       {/* Smart Match Header for Search Results */}
                       <div className="flex items-center gap-2 mb-3">
-                        <Zap size={22} className="text-purple-600" />
+                        <Zap size={22} className="text-[#C0C0C0]" />
                         <h2 className="text-xl font-bold text-gray-800">Smart Match</h2>
                       </div>
                       
@@ -579,7 +674,7 @@ export function Search() {
                         return (
                         <div
                           key={trip.id}
-                          onClick={() => navigate(`/trip/${trip.id}`)}
+                          onClick={() => navigate(`/trip/${trip.id}`, { state: { matchPercentage: trip.matchPercentage } })}
                           className={`bg-white rounded-3xl p-5 shadow-lg cursor-pointer transition-all transform hover:scale-[1.02] relative overflow-hidden ${
                             isTopMatch || isHighMatch
                               ? "border-3 border-purple-500 shadow-2xl shadow-purple-500/30" 
@@ -613,19 +708,17 @@ export function Search() {
                                   <span className="text-sm font-bold text-gray-700">4.8</span>
                                   <span className="text-xs text-gray-400 ml-1 flex items-center gap-1">
                                     •
-                                    {(trip.carModel?.toLowerCase().includes('มอเตอร์ไซค์') || 
-                                      trip.carModel?.toLowerCase().includes('motorcycle') ||
-                                      trip.carModel?.toLowerCase().includes('bike')) ? (
+                                    {isMotorcycle(trip) ? (
                                       <Bike size={14} className="text-gray-500" />
                                     ) : (
                                       <Car size={14} className="text-gray-500" />
                                     )}
-                                    {trip.carModel}
+                                    {getCarModelDisplay(trip)}
                                   </span>
                                 </div>
                                 {trip.driverGender && (
                                   <div className="mt-1.5">
-                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
                                       {trip.driverGender === "ชาย" && "👨 ชาย"}
                                       {trip.driverGender === "หญิง" && "👩 หญิง"}
                                       {trip.driverGender === "LGBTQ+" && "🌈 LGBTQ+"}

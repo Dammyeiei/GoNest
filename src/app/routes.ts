@@ -5,6 +5,7 @@ import { Register } from "./components/screens/Register";
 import { VerifyPhone } from "./components/screens/VerifyPhone";
 import { Home } from "./components/screens/Home";
 import { Search } from "./components/screens/Search";
+import { LocationPermission } from "./components/screens/LocationPermission";
 import { TripDetails } from "./components/screens/TripDetails";
 import { BookSeat } from "./components/screens/BookSeat";
 import { DriverSetup } from "./components/screens/DriverSetup";
@@ -53,6 +54,10 @@ export const router = createBrowserRouter([
   {
     path: "/search",
     Component: Search,
+  },
+  {
+    path: "/privacy/location",
+    Component: LocationPermission,
   },
   {
     path: "/trip/:id",

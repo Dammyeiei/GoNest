@@ -25,7 +25,7 @@ export function Profile() {
 
   const settingsMenu = [
     { icon: Bell, label: "การแจ้งเตือน", color: "text-gray-600", badge: "3", route: null },
-    { icon: Lock, label: "ความเป็นส่วนตัว", color: "text-gray-600", badge: null, route: null },
+    { icon: Lock, label: "ความเป็นส่วนตัว", color: "text-gray-600", badge: null, route: "/privacy/location" },
     { icon: Shield, label: "ความปลอดภัย", color: "text-gray-600", badge: null, route: "/safety-center" },
   ];
 
